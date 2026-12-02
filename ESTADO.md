@@ -1,9 +1,9 @@
 # ESTADO DEL PROYECTO - Visor IHCE + Gestión Farmacéutica Colombia
 
 ## Última actualización
-Fecha: 2026-11-18
-Commit de referencia: `32711db` (docs: update status after buscar_similar)
-Cambios locales sin commitear al cierre de esta sesion: `app/services/paciente_service.py` (metodo `buscar_exacto`, default del proveedor de token y singleton `servicio`) y `probar_consultar.py` (prueba de `buscar_exacto` y registro de `paths` en el cliente falso)
+Fecha: 2026-12-02
+Commit de referencia: `eab5bfc` (feat: read IHCE human user from settings)
+Cambios locales sin commitear: `app/api/routers/pacientes.py`, `app/templates/pages/pacientes.html`, `app/services/paciente_service.py`, `.gitignore` y este archivo. El `.env` no se versiona (por diseno): se reconstruyo hoy con las credenciales de `AutomatedUatIHCE` y el `IHCE_CLIENT_SECRET` se rota en Azure.
 
 ## Resumen de un vistazo
 
@@ -12,12 +12,13 @@ Cambios locales sin commitear al cierre de esta sesion: `app/services/paciente_s
 | 0.1 Infraestructura base (config, auth, HTTP, /health) | CERRADO |
 | 0.2 Cliente IHCE + contrato de vista de paciente | CERRADO |
 | 0.3 Mapper `Patient -> PacienteVista` | CERRADO |
-| 0.4 Servicio de pacientes (3 de 3 metodos, validados) | CERRADO (pendiente de commit) |
-| 0.5 API + UI (router y plantillas) | SIGUIENTE |
+| 0.4 Servicio de pacientes (3 de 3 metodos, validados) | CERRADO |
+| 0.5 API + UI (router y plantillas) | CERRADO funcionalmente (buscar, encontrar, no encontrar y fallar) |
+| 0.6 Pulido visual y de experiencia | EN CURSO (proximo) |
 
-Ultima accion realizada: `buscar_exacto` implementado y validado con cliente falso (un `Patient` suelto -> una `PacienteVista`; el path registrado es `/Patient/$consultar-paciente-exacto`). Ademas, `__init__` ya tiene `token=obtener_token_valido` por defecto y existe la instancia unica `servicio = PacienteService(fhir)`.
+Ultima accion realizada: la busqueda exacta funciona de punta a punta contra el APIM. El formulario `POST /pacientes/buscar` llama `servicio.buscar_exacto`, recibe un `PacienteVista` y pinta la ficha en la misma pagina. Los tres desenlaces tienen pantalla propia: encontrado (ficha), no encontrado (franja amarilla) y falla del mecanismo (franja roja), con el detalle tecnico solo en la consola. Un documento inexistente se reconoce leyendo el `OperationOutcome` (`MPI-004`), no el status.
 
-Proximo paso: commit de cierre de 0.4 y arranque de 0.5 (router `app/api/routers/pacientes.py`, `home.py`, plantillas y registro en `main.py`). La prueba real contra el APIM con datos ficticios queda como verificacion opcional antes del commit.
+Proximo paso: cerrar las dos deudas que hoy hacen que la app mienta cuando algo falla (`RuntimeError` del token -> 500 y `ENVIRONMENT` que reporta `uat_qas` con `.env` en `local`), despues el commit de cierre de 0.5 y luego 0.6 en tres paradas: cascaron (encabezado y navegacion), presentacion de datos (fecha y sexo) y estados (conservar lo escrito).
 
 ---
 
@@ -194,45 +195,162 @@ Errores de aprendizaje documentados (0.4):
 - [x] Un cliente falso que ignora el `path` da una falsa sensacion de seguridad: registrar `paths` convierte la prueba en una verificacion real del endpoint
 - [x] Patrones en uso: arquitectura en capas, inyeccion de dependencias, adaptador (capa anticorrupcion) y fachada. No hay MVC ni Repository porque no hay base de datos
 
+### 0.5 - API + UI (CERRADO funcionalmente)
+
+Objetivo: exponer el servicio en pantalla sin que el router sepa nada de FHIR, tokens ni APIM.
+
+Infraestructura de plantillas:
+
+- [x] `jinja2==3.1.4` agregado a `requirements.txt` (FastAPI no lo trae por defecto). Bloqueante: sin el, `Jinja2Templates` falla al importar
+- [x] `app/core/templates.py` con `templates = Jinja2Templates(directory=Path(__file__).resolve().parents[1] / "templates")`
+- [x] La ruta se calcula desde `__file__`, no desde el directorio de trabajo: `parents[0]` es `app/core`, `parents[1]` es `app`
+- [x] `templates` es un objeto unico de modulo, igual que `servicio`: todos los routers lo importan
+- [x] `app/templates/base.html` con daisyUI 4.12.14 + Tailwind por CDN (versiones fijadas) y `{% block contenido %}{% endblock %}`
+- [x] `app/templates/pages/home.html` con `{% extends "base.html" %}`
+
+Routers:
+
+- [x] `app/api/routers/home.py` -> `GET /` (portada)
+- [x] `app/api/routers/pacientes.py` -> `APIRouter(prefix="/pacientes")`
+  - [x] `GET /pacientes` -> formulario vacio
+  - [x] `POST /pacientes/buscar` -> recibe `tipo_documento` y `numero_documento` con `Form(...)`
+  - [x] llama `servicio.buscar_exacto(...)` y pinta la ficha del paciente en la misma pagina
+- [x] `app/main.py` importa los **modulos** (`from app.api.routers import home, pacientes`) en vez de los dos `router`, que colisionan
+- [x] `app.include_router(home.router)` y `app.include_router(pacientes.router)`
+
+Rutas registradas hoy: `/`, `/pacientes`, `/pacientes/buscar`, `/health`, `/docs`.
+
+Datos de identidad:
+
+- [x] `usuario_humano` **no** viene del formulario: es la identificacion del profesional que consulta y se lee de `settings.USUARIO_HUMANO`
+- [x] `USUARIO_HUMANO` agregado a `Settings` con alias `IHCE_USUARIO_HUMANO`
+- [x] `.env` local con el valor real; `.env.example` con `CC-00000000` de mentira
+- [x] Decision: un campo de auditoria falsificable desde el navegador no sirve; hasta que exista login, el valor es configuracion del servidor
+- [x] Deuda anotada: el router importa `settings`, lo cual es una concesion temporal; con autenticacion ese dato saldra de la sesion
+
+Ficha del paciente (decision de alcance cerrada):
+
+- [x] La ficha se pinta **inline** en `pages/pacientes.html`: un solo POST devuelve el `PacienteVista` y la plantilla lo muestra debajo del formulario
+- [x] `{% if paciente %}` (no `{% if pacientes %}`): el contrato cambio de lista a objeto unico
+- [x] Los 8 campos visibles con `{{ valor or "—" }}`: documento (tipo + numero), nombres, apellidos, fecha y sexo
+- [x] `paciente.nombre_completo` sin parentesis, aunque sea `@property`: Jinja la invoca sola
+- [x] Se descarto la ruta por id (`GET /pacientes/{id}`) y la plantilla `pages/paciente.html` separada
+- [x] Razon: sin tabla ni base de datos, una URL que solo contiene el id no aporta nada; un segundo request para mostrar lo que ya vino en el primero es una abstraccion que no paga alquiler
+- [x] La ruta por id queda como posible incremento futuro **solo** si aparece la necesidad de enlazar o compartir una ficha
+
+Manejo de errores en pantalla:
+
+- [x] `try/except` alrededor de `servicio.buscar_exacto`
+- [x] `PacienteNoEncontrado` -> aviso amarillo ("no se encontraron pacientes con ese documento")
+- [x] `ErrorConsultaIHCE as e` -> `print` del detalle tecnico + aviso rojo ("no pudimos consultar el mecanismo")
+- [x] El usuario nunca ve una excepcion ni un traceback; el detalle tecnico va a la consola
+- [x] Las dos excepciones son hermanas (no hay jerarquia entre ellas), asi que el orden de los `except` es indiferente: a diferencia de `HTTPError` vs `Timeout`
+- [x] `{% if aviso %}` con `alert alert-{{ tipo_aviso }}`: `{{ }}` tambien funciona dentro de un atributo
+
+Contrato de "no encontrado" (hallazgo, CERRADO):
+
+- [x] Exacto **no** usa `200` + `Bundle` vacio: responde `400` con un `OperationOutcome`, `issue[0].code = "not-found"` y `details.coding[0].code = "MPI-004"`
+- [x] Similar usa `200` + `Bundle` con `entry: []`; son dos formas distintas de decir lo mismo y el servicio soporta ambas
+- [x] `_es_no_encontrado(payload)` exige **las dos** condiciones: `resourceType == "OperationOutcome"`, `issue.code == "not-found"` y algun codigo `MPI-*`
+- [x] La doble condicion es deliberada: un `not-found` generico (por ejemplo, una ruta mal escrita) debe seguir siendo `ErrorConsultaIHCE`, no disfrazarse de "paciente inexistente"
+- [x] `_consultar` parsea el cuerpo con `try/except ValueError` (no solo `JSONDecodeError`): un HTML de proxy o un cuerpo vacio no rompen la deteccion
+- [x] Verificado con cliente falso: `200 + Patient` -> ficha; `400 + MPI-004` -> `PacienteNoEncontrado`; `400 + not-found` sin `MPI` -> `ErrorConsultaIHCE`; `400 + not-found` con otro codigo -> `ErrorConsultaIHCE`; `400 + HTML` -> `ErrorConsultaIHCE`; `502 + JSON` -> `ErrorConsultaIHCE`
+- [x] Verificado en la web: documento inexistente -> `200` + `alert-warning` (amarillo), sin `alert-error`
+
+Incidente del `.env` (aprendizaje operativo):
+
+- [x] El `.env` fue sobrescrito por un esqueleto con valores `dummy` el 2026-12-02 a las 16:08; el sintoma visible fue un `500 Internal Server Error` al buscar
+- [x] Cadena del fallo: sin credenciales, `get_access_token` devuelve `None`; `obtener_token_valido` lanza `RuntimeError`; el router no lo atrapa y FastAPI lo convierte en 500
+- [x] El `.env` se reconstruyo desde `AutomatedUatIHCE/.env` (tenant, client id, scope, APIM URL, subscription key, API key) y se corrigieron las rutas a las reales
+- [x] El `IHCE_CLIENT_SECRET` no se pudo recuperar: Azure solo muestra el valor al crearlo. Se creo uno nuevo y se probo antes de escribirlo
+- [x] `AADSTS7000222` = secreto vencido; `AADSTS7000215` = secreto invalido o de otra app. Confundirlos hace perder tiempo
+- [x] `.env*` quedo cubierto por `.gitignore` (`!.env.example` mantiene la plantilla versionada)
+
+Validaciones realizadas (contra el APIM real y con datos ficticios):
+
+- [x] El token se obtiene (tras corregir el `client_secret` vencido: `AADSTS7000215`)
+- [x] `$consultar-paciente-exacto` con `usuario_humano` en formato `CC-80029808` devuelve un `Patient` y la ficha lo pinta
+- [x] La ruta equivocada y el 400 con `OperationOutcome` quedaron visibles gracias al mensaje de `_consultar`
+- [x] La pagina conserva los estilos solo si el `{% extends %}` esta presente: sin el, Jinja sirve el fragmento y no hay `<head>` ni CSS
+
+Decisiones cerradas:
+
+- El router no conoce FHIR, ni `fhir`, ni `obtener_token_valido`, ni los `path` del mecanismo
+- Un router por tema, con `prefix`; los nombres de ruta internos son relativos al prefix
+- `@router.get("")` y no `"/"` para evitar la redireccion de barra final
+- `POST` y no `GET` para la busqueda: el numero de documento no debe quedar en la URL, el historial ni los logs
+- Los nombres de los parametros de `Form(...)` deben coincidir con los `name` del HTML; si no, 422 o campo vacio
+- El objeto `templates` vive en `app/core/`, no en cada router
+- La UI usa `buscar_exacto` (un `Patient`, una ficha), no `buscar_similar`: la busqueda por documento es una identidad, no una lista de candidatos
+- `buscar_similar` se conserva en el servicio y sigue probado, pero la UI no lo usa; no se borra porque documenta el otro contrato del mecanismo
+- El status HTTP por si solo nunca decide "no encontrado": la decision se toma leyendo el cuerpo (`OperationOutcome`/`MPI-*` o `Bundle` vacio)
+- Una sola ruta `POST /pacientes/buscar`: sin ruta por id, sin ficha en URL, sin segundo request
+
+Errores de aprendizaje documentados (0.5):
+
+- [x] `from requests import request` trae la funcion HTTP de `requests`, no el `Request` de FastAPI; el sintoma fue `'function' object has no attribute 'get'`
+- [x] `TemplateResponse` necesita `request` en la firma **y tipado** como `fastapi.Request`: FastAPI inyecta por la anotacion, no por el nombre
+- [x] Sin `{% extends "base.html" %}` no hay error, solo una pagina sin estilos: el sintoma silencioso hay que buscarlo con `Ctrl+U` (debe empezar con `<!DOCTYPE html>`)
+- [x] `SyntaxError: '(' was never closed` al borrar la lista de parametros: la firma termina en `):` en la columna cero, y solo despues empieza el cuerpo
+- [x] Una llamada al servicio escrita como valor por defecto dentro de `def` se ejecutaria al importar
+- [x] Dos routers llamados `router` importados con `from ... import router` se pisan en silencio: importar los modulos
+- [x] `@router.post(...)` se ejecuta al importar (registra); la funcion se ejecuta al llegar la peticion
+- [x] La plantilla no lee el request: lee el diccionario de contexto. Por eso una llave mal escrita no da error, solo un hueco vacio
+- [x] `{% if %}` en Jinja evalua truthiness, no existencia: un `""` es falso
+- [x] Importar la configuracion lee `.env` una sola vez; `--reload` no vigila `.env`, hay que reiniciar uvicorn
+- [x] `AADSTS7000215` significa secreto invalido o vencido, no un bug de codigo; el `client_id` puede ser correcto
+- [x] La consola de PowerShell miente con acentos y guiones largos (codepage); hay que verificar los bytes del archivo antes de "arreglar" algo que no esta roto
+- [x] Verificar antes de arrancar el servidor: `py -c "from app.main import app; print([r.path for r in app.routes])"` detecta errores de sintaxis e imports sin esperar a uvicorn
+- [x] Windows permite **dos sockets en el mismo puerto** (`SO_REUSEADDR`): no siempre hay "address already in use". Si algo responde distinto a tu codigo, primero pregunta quien esta respondiendo (`netstat -ano` + PID)
+- [x] `pkill -f uvicorn` se mata a si mismo porque el patron aparece en la linea de comandos del shell; usar `pkill -f "[u]vicorn"` o matar por PID
+- [x] Una falla de configuracion no debe llegar al usuario como `500`: el `RuntimeError` del token se traduce a `ErrorConsultaIHCE` en la capa que conoce el fallo (pendiente)
+- [x] Un `500` sin traceback en pantalla se diagnostica por capas: primero reproducir la excepcion fuera de FastAPI (token, servicio), no adivinar en la plantilla
+
 ---
 
 ## QUE FALTA
 
-### 0.5 - API + UI (SIGUIENTE)
+### 0.5 - Lo que falta para cerrarlo
 
-Objetivo: exponer el servicio en una pantalla web minima (buscar por documento y ver resultados), sin que el router sepa nada de FHIR.
+Ya no falta funcionalidad: buscar, encontrar, no encontrar y fallar tienen pantalla. Falta dejarlo escrito y tapar dos huecos que hoy hacen que la app mienta.
 
-- [ ] `app/api/routers/pacientes.py` (archivo existe pero esta vacio)
-  - [ ] `GET /pacientes` -> formulario de busqueda (HTML)
-  - [ ] `GET /pacientes/buscar` (o `POST`) -> llama `servicio.buscar_similar(...)` y renderiza una lista
-  - [ ] Traducir `PacienteNoEncontrado` y `ErrorConsultaIHCE` a mensajes de pantalla (no tracebacks)
-  - [ ] `GET /pacientes/{tipo}/{numero}` -> `servicio.buscar_exacto(...)` y ficha del paciente
-- [ ] `app/api/routers/home.py` (archivo existe pero esta vacio)
-  - [ ] `GET /` -> redireccion o portada
-- [ ] `app/templates/base.html` (archivo existe pero esta vacio) y plantillas en `pages/`, `partials/`, `components/` (carpetas vacias)
-  - [ ] `base.html` con daisyUI y bloque `{% block contenido %}`
-  - [ ] partial de resultados reutilizable (HTMX) y partial de mensaje de error
-- [ ] Registrar routers en `app/main.py`, montar Jinja2 y estaticos
-- [ ] El router solo importa `servicio`; nunca `fhir`, ni `settings`, ni `obtener_token_valido`
+- [ ] Commit del cierre funcional: `feat(ihce): map MPI-004 not-found outcome to PacienteNoEncontrado` + `feat(ui): search exact patient and render card`
+- [ ] Commit de esta actualizacion de `ESTADO.md` (`docs:`)
+- [ ] **Deuda visible**: envolver `self._token()` en `_consultar` con `try/except RuntimeError` y relanzar como `ErrorConsultaIHCE(...) from e`. Hoy una falla de credenciales llega como `500`, no como franja roja
+- [ ] **Deuda de configuracion**: `settings.ENVIRONMENT` devuelve `uat_qas` aunque el `.env` diga `APP_ENV=local`, porque `os.getenv` se evalua en el cuerpo de la clase antes de que pydantic lea el archivo
 
-Criterio de cierre: abrir la app en el navegador, buscar un documento ficticio y ver la ficha o el mensaje de "no encontrado", sin tocar el servicio.
+### 0.6 - Pulido visual y de experiencia (EN CURSO)
+
+- [ ] Enlace en la portada (`/`) hacia `/pacientes` y quitar el boton "Probar estilos"
+- [ ] Encabezado y navegacion en `base.html` (Inicio / Pacientes), heredado por todas las paginas
+- [ ] Jerarquia visual: titulo, subtitulo y espaciado consistente en cada pagina
+- [ ] Ancho maximo y composicion del formulario y de la ficha
+- [ ] Traducir `sexo` (`male`/`female`) a etiquetas legibles en la plantilla; el modelo conserva el codigo FHIR
+- [ ] Normalizar la fecha en el mapper (cortar `T00:00:00`) y formatearla para el humano en la plantilla: son dos responsabilidades distintas
+- [ ] Estados: cargando, sin resultados, error del mecanismo
+- [ ] Conservar `tipo_documento` seleccionado y `numero_documento` escrito despues de una busqueda (hoy el formulario se limpia)
+- [ ] Responsive (portatil 1366 y movil)
+- [ ] Accesibilidad: contraste, foco visible y `label for` en los campos
+- [ ] Servir Tailwind/daisyUI compilados desde `app/static/` en vez del CDN (el CDN de Tailwind es solo para desarrollo)
+- [ ] Decidir si se usa HTMX para la busqueda sin recargar (hoy es un `POST` clasico)
 
 ### Pendientes transversales
 
 - [x] Quitar el `print("revisando:", ...)` de `_valor_extension`
 - [x] Corregir estilo: `def _documento (` -> `def _documento(`
-- [x] Eliminar imports muertos en `paciente_service.py`
+- [x] Eliminar imports muertos en `paciente_service.py` (incluido el de `patient.py`)
 - [x] Commit del incremento 0.3 (`6369381`)
-- [ ] Normalizar `birthDate` a `YYYY-MM-DD` en el mapper (FHIR permite `2026-11` y `2026`)
-- [x] Confirmar que `.env` sigue fuera de Git (verificado: no aparece en `git ls-files`)
+- [x] Cierre de 0.4: `3e83170` (feat), `da860bc` (test), `b0c748b` (docs)
+- [x] Cierre de la primera mitad de 0.5: `f6531c8`, `e1cd761`, `eab5bfc`
+- [ ] **`token_manager`**: hoy convierte un 401 de Azure en "No se pudo obtener token de acceso". Debe incluir status + `response.text[:300]`, como `_consultar`. Costo bajo, ahorro alto cuando vuelva a fallar
+- [ ] `_consultar` corta el cuerpo a 300 caracteres: al depurar un `OperationOutcome` el `diagnostics` queda fuera. Subirlo temporalmente y devolverlo
+- [ ] Orden de imports en `paciente_service.py` (`import requests` al final) y estilo de la llamada en `pacientes.py` (argumentos desalineados)
 - [ ] Decidir si `app/schemas/fhir/` (creado y vacio) se usa para modelos FHIR o se elimina
-- [x] Convencion de commits retomada: `1dda2f6` y `60b1393` usan prefijo
-- [ ] **`paciente_service.py` linea 5**: importa `consultar_paciente_exacto` y `consultar_paciente_similar` de `app/integrations/ihce/patient.py`, pero ya nadie los usa. Hay que borrar esa linea antes del commit de 0.4. Despues queda decidir si `patient.py` se reduce a constantes o se elimina
-- [ ] Convertir `probar_consultar.py` en `tests/test_paciente_service.py` con `pytest` y `parametrize` (incremento propio, no mezclar con 0.4)
-- [x] Commit de limpiezas de codigo: `1dda2f6`
-- [x] `probar_consultar.py` versionado: `60b1393`
-- [ ] Commit de cierre de 0.4: `feat(ihce): add buscar_exacto and shared service instance` + `test:` + `docs:` (en ese orden)
-- [ ] Commit de esta actualizacion de `ESTADO.md` (`docs:`)
+- [ ] `app/integrations/ihce/patient.py` quedo redundante (nadie lo importa). Decidir si se reduce a constantes o se elimina
+- [ ] Convertir `probar_consultar.py` en `tests/test_paciente_service.py` con `pytest` y `parametrize` (incremento propio). Requiere agregar `httpx` para probar rutas con `TestClient`
+- [ ] Los seis casos de `_es_no_encontrado` (MPI-004, sin MPI, otro codigo, HTML, 502) hoy solo se probaron con un script temporal: agregarlos al arnes versionado para que la regla no se pierda
+- [ ] `birthDate` no siempre es `YYYY-MM-DD`: FHIR permite `YYYY-MM` y `YYYY`. El mapper debe normalizar antes de que la vista formatee
+- [x] Confirmar que `.env` sigue fuera de Git (verificado: no aparece en `git ls-files`)
 
 ---
 
@@ -292,7 +410,16 @@ Resultado esperado: `PacienteService | FHIRHttpClient` y `token es funcion: True
 py probar_consultar.py
 ```
 
-5. Continuar por **0.5 - API + UI**: router de pacientes, router de home, plantillas y registro en `main.py`.
+5. Confirmar que las rutas y las plantillas siguen conectadas:
+
+```bash
+py -c "from app.main import app; print([r.path for r in app.routes])"
+py -c "from app.core.templates import templates; print(templates.env.loader.searchpath)"
+```
+
+Esperado: la lista incluye `/`, `/pacientes`, `/pacientes/buscar` y `/health`, y la ruta de plantillas termina en `app\templates`.
+
+6. Continuar por el cierre de **0.5**: commit del codigo y de este archivo, y las dos deudas (`RuntimeError` del token y `ENVIRONMENT`). Despues, **0.6** en tres paradas: cascaron (encabezado, navegacion, portada), presentacion de datos (fecha y sexo) y estados (conservar lo escrito).
 
 ---
 
@@ -309,3 +436,11 @@ py probar_consultar.py
 - La fuente es autoritativa (maestro de personas / RNEC), pero "autoritativo" no implica "siempre completo": el fallback cubre ausencia, no desconfianza
 - Mientras se trabaja en REPL, reiniciar el interprete tras editar un modulo ya importado
 - Un metodo no se da por cerrado hasta que tiene su prueba con cliente falso (sin red)
+- Toda plantilla que herede de `base.html` debe empezar con `{% extends "base.html" %}`; sin el no hay CSS, y no se produce ningun error
+- Los datos de identidad de quien consulta (`usuario_humano`) no se leen del formulario: son falsificables y quedan como autor en la auditoria del mecanismo
+- Cualquier cambio en `.env` exige reiniciar uvicorn: `settings` se lee una sola vez al importar
+- El `.env` no esta en git a proposito. Si se pierde, no hay historial que lo devuelva: el secreto se rota en Azure y se pega a mano, nunca se comparte por chat ni se sube al repo
+- "No encontrado" se decide leyendo el cuerpo de la respuesta, no el status: exacto usa `400 + OperationOutcome/MPI-*`, similar usa `200 + Bundle` vacio
+- Un cliente falso que ignora el `path` da falsa seguridad: registrar los paths convierte la prueba en una verificacion real del endpoint
+- El usuario final nunca ve excepciones ni tracebacks: ve un `aviso` en su idioma, y el detalle tecnico va a la consola
+- El router no debe crecer en responsabilidades: si algo no es "recibir, delegar y renderizar", va a otra capa
