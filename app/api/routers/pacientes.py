@@ -1,6 +1,9 @@
 from fastapi import APIRouter, Request, Form
 from app.core.templates import templates
-from app.services.paciente_service import servicio
+from app.services.paciente_service import (
+    ErrorConsultaIHCE,
+    PacienteNoEncontrado,
+    servicio)
 from app.core.config import settings
 
 router = APIRouter(prefix="/pacientes", tags=["pacientes"])
@@ -15,12 +18,24 @@ def buscar(
     tipo_documento:str = Form(...),
     numero_documento:str = Form(...),
 ):
-    pacientes = servicio.buscar_similar(
-        tipo_documento=tipo_documento,
-        numero_documento=numero_documento,
-        usuario_humano=settings.USUARIO_HUMANO,
-    )
+    try:
+        paciente = servicio.buscar_exacto(
+            tipo_documento=tipo_documento,
+            numero_documento=numero_documento,
+            usuario_humano=settings.USUARIO_HUMANO,
+        )
+    except PacienteNoEncontrado:
+        return templates.TemplateResponse(request, "pages/pacientes.html", {
+            "aviso": "No se encontraron pacientes con ese documento.",
+            "tipo_aviso": "warning",
+        })
+    except ErrorConsultaIHCE as e:
+        print("Error consultando el mecanismo IHCE", e)
+        return templates.TemplateResponse(request, "pages/pacientes.html", {
+            "aviso": "No pudimos consultar el mecanismo en este momento. Intenta de nuevo en unos minutos.",
+            "tipo_aviso": "error",
+        })
 
     return templates.TemplateResponse(request, "pages/pacientes.html", {
-        "pacientes": pacientes,
+        "paciente": paciente,
     })

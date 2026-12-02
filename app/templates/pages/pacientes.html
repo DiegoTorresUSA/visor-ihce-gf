@@ -2,28 +2,50 @@
 
 {% block contenido %}
 
-{% if pacientes %}
-<div class="mt-8 overflow-x-auto">
-    <table class="table table-zebra">
-        <thead>
-            <tr>
-                <th>Paciente</th>
-                <th>Documento</th>
-                <th>Nacimiento</th>
-                <th>Sexo</th>
-            </tr>
-        </thead>
-        <tbody>
-            {% for p in pacientes %}
-            <tr>
-                <td>{{ p.nombre_completo }}</td>
-                <td>{{ p.tipo_documento }} {{ p.numero_documento }}</td>
-                <td>{{ p.fecha_nacimiento or "—" }}</td>
-                <td>{{ p.sexo or "—" }}</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+{% if paciente %}
+<div class="card bg-base-100 shadow-md p-6 max-w-2xl">
+    <h2 class="text-2xl font-bold">{{ paciente.nombre_completo }}</h2>
+
+    <dl class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div>
+            <dt class="text-sm font-semibold">Tipo de documento</dt>
+            <dd>{{ paciente.tipo_documento or "—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm font-semibold">Número de documento</dt>
+            <dd>{{ paciente.numero_documento or "—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm font-semibold">Primer nombre</dt>
+            <dd>{{ paciente.primer_nombre or "—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm font-semibold">Segundo nombre</dt>
+            <dd>{{ paciente.segundo_nombre or "—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm font-semibold">Primer apellido</dt>
+            <dd>{{ paciente.primer_apellido or "—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm font-semibold">Segundo apellido</dt>
+            <dd>{{ paciente.segundo_apellido or "—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm font-semibold">Fecha de nacimiento</dt>
+            <dd>{{ paciente.fecha_nacimiento or "—" }}</dd>
+        </div>
+        <div>
+            <dt class="text-sm font-semibold">Sexo</dt>
+            <dd>{{ paciente.sexo or "—" }}</dd>
+        </div>
+    </dl>
+</div>
+{% endif %}
+
+{% if aviso %}
+<div class="alert alert-{{ tipo_aviso }} mb-4">
+    {{ aviso }}
 </div>
 {% endif %}
 
