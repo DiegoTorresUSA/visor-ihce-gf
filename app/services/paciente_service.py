@@ -34,6 +34,27 @@ def _extraer_pacientes(payload: dict) -> list[dict]:
             ]
 
 
+def _es_no_encontrado(payload) -> bool:
+    """
+        El mecanismo reporta "paciente inexistente" como 400 + OperationOutcome,
+        con issue.code = not-found y un codigo MPI-* del maestro de personas.
+        Exigimos las dos condiciones: un not-found generico (ruta mal escrita,
+        por ejemplo) no debe disfrazarse de paciente inexistente.
+    """
+    if not isinstance(payload, dict) or payload.get("resourceType") != "OperationOutcome":
+        return False
+
+    for issue in payload.get("issue") or []:
+        if issue.get("code") != "not-found":
+            continue
+        detalles = issue.get("details") or {}
+        codigos = [c.get("code", "") for c in (detalles.get("coding") or [])]
+        if any(c.startswith("MPI-") for c in codigos):
+            return True
+
+    return False
+
+
 class PacienteService:
     def __init__(self, cliente, token=obtener_token_valido):
         self._cliente = cliente
@@ -48,6 +69,14 @@ class PacienteService:
             raise ErrorConsultaIHCE(f"falló la consulta a {path}: {e}") from e
 
         if not (200 <= response.status_code <= 299):
+            try:
+                cuerpo = response.json()
+            except ValueError:
+                cuerpo = None
+
+            if _es_no_encontrado(cuerpo):
+                raise PacienteNoEncontrado("el mecanismo no tiene ese paciente")
+
             raise ErrorConsultaIHCE(f"{response.status_code} en {path}: {response.text[:300]}")
 
         try:
