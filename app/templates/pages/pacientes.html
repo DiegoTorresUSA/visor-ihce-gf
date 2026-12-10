@@ -7,6 +7,32 @@
   <p class="mt-2 text-base-content/70">Busca por tipo y número de documento en el mecanismo IHCE.</p>
 </div>
 
+<form method="post" action="/pacientes/buscar" class="card bg-base-100 shadow-md p-6 max-w-xl space-y-4 mb-6">
+    <label class="form-control">
+        <span class="label-text">Tipo de documento</span>
+        <select name="tipo_documento" class="select select-bordered">
+            <option value="CC" {% if tipo_documento == 'CC' %}selected{% endif %} > Cédula de ciudadanía</option>
+            <option value="TI" {% if tipo_documento == 'TI'%}selected {% endif %} > Tarjeta de identidad</option>
+            <option value="RC" {% if tipo_documento == 'RC'%}selected {% endif %} > Registro civil</option>
+            <option value="CE" {% if tipo_documento == 'CE'%}selected {% endif %} > Cédula de extranjería</option>
+            <option value="PA" {% if tipo_documento == 'PA'%}selected {% endif %} > Pasaporte</option>
+        </select>
+    </label>
+
+    <label class="form-control">
+        <span class="label-text">Número de documento</span>
+        <input type="text" name="numero_documento" class="input input-bordered" required value="{{numero_documento or '' }}">
+    </label>
+
+    <button type="submit" class="btn btn-primary">Buscar</button>
+</form>
+
+{% if aviso %}
+<div class="alert alert-{{ tipo_aviso }} mb-4">
+    {{ aviso }}
+</div>
+{% endif %}
+
 {% if paciente %}
 <div class="card bg-base-100 shadow-md p-6 max-w-2xl">
     <h2 class="text-2xl font-bold">{{ paciente.nombre_completo }}</h2>
@@ -48,29 +74,4 @@
 </div>
 {% endif %}
 
-{% if aviso %}
-<div class="alert alert-{{ tipo_aviso }} mb-4">
-    {{ aviso }}
-</div>
-{% endif %}
-
-<form method="post" action="/pacientes/buscar" class="card bg-base-100 shadow-md p-6 max-w-xl space-y-4">
-    <label class="form-control">
-        <span class="label-text">Tipo de documento</span>
-        <select name="tipo_documento" class="select select-bordered">
-            <option value="CC">Cédula de ciudadanía</option>
-            <option value="TI">Tarjeta de identidad</option>
-            <option value="RC">Registro civil</option>
-            <option value="CE">Cédula de extranjería</option>
-            <option value="PA">Pasaporte</option>
-        </select>
-    </label>
-
-    <label class="form-control">
-        <span class="label-text">Número de documento</span>
-        <input type="text" name="numero_documento" class="input input-bordered" required>
-    </label>
-
-    <button type="submit" class="btn btn-primary">Buscar</button>
-</form>
 {% endblock %}

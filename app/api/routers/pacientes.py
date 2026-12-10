@@ -28,14 +28,20 @@ def buscar(
         return templates.TemplateResponse(request, "pages/pacientes.html", {
             "aviso": "No se encontraron pacientes con ese documento.",
             "tipo_aviso": "warning",
+            "tipo_documento": tipo_documento,
+            "numero_documento": numero_documento,
         })
     except ErrorConsultaIHCE as e:
         print("Error consultando el mecanismo IHCE", e)
         return templates.TemplateResponse(request, "pages/pacientes.html", {
             "aviso": "No pudimos consultar el mecanismo en este momento. Intenta de nuevo en unos minutos.",
             "tipo_aviso": "error",
+            "tipo_documento": tipo_documento,
+            "numero_documento": numero_documento,
         })
 
     return templates.TemplateResponse(request, "pages/pacientes.html", {
         "paciente": paciente,
+        "tipo_documento": tipo_documento,
+        "numero_documento": numero_documento,
     })
