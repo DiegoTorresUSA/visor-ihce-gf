@@ -8,8 +8,25 @@
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="min-h-screen bg-base-200">
-    <main class="container mx-auto p-6">
-        {% block contenido %}{% endblock %}
-    </main>
+    <header class="bg-base-100 shadow-sm">
+  <div class="container mx-auto navbar px-6">
+    <div class="flex-1">
+  <div>
+    <div class="flex items-center gap-2">
+      <a href="/" class="text-xl font-bold text-primary">Visor IHCE</a>
+      <span class="badge badge-warning badge-sm">SANDBOX · uso académico</span>
+    </div>
+    <p class="text-sm text-base-content/70">Gestión Farmacéutica · Colombia</p>
+  </div>
+</div>
+    <nav class="flex-none gap-2">
+      <a href="/" class="btn btn-ghost btn-sm">Inicio</a>
+      <a href="/pacientes" class="btn btn-ghost btn-sm">Pacientes</a>
+    </nav>
+  </div>
+</header>
+        <main class="container mx-auto p-6">
+            {% block contenido %}{% endblock %}
+        </main>
 </body>
 </html>

@@ -2,6 +2,11 @@
 
 {% block contenido %}
 
+<div class="mb-6">
+  <h1 class="text-3xl font-bold">Consulta de paciente</h1>
+  <p class="mt-2 text-base-content/70">Busca por tipo y número de documento en el mecanismo IHCE.</p>
+</div>
+
 {% if paciente %}
 <div class="card bg-base-100 shadow-md p-6 max-w-2xl">
     <h2 class="text-2xl font-bold">{{ paciente.nombre_completo }}</h2>
